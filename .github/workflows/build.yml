@@ -1,4 +1,3 @@
-
 name: build all versions
 on: [push, workflow_dispatch]
 
@@ -55,8 +54,3 @@ jobs:
         with:
           name: all-mod-jars
           path: out
-        if: always()
-        with:
-          name: all-mod-jars
-          path: out
- 
