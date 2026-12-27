@@ -1,10 +1,7 @@
 
 name: build all versions
-on:
-  push:
-    paths: ['All-Versions.zip', '.github/workflows/build-all.yml']
-  workflow_dispatch:
- 
+on: [push, workflow_dispatch]
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -17,7 +14,20 @@ jobs:
       - name: build every version
         run: |
           mkdir -p sources out
-          unzip -q All-Versions.zip -d sources
+          # Finds the big zip under any name, like "All-Versions (1).zip", or its folders if it was extracted.
+          all=$(find . -iname 'all*versions*.zip' -not -path './sources/*' | head -n 1)
+          if [ -n "$all" ]; then
+            unzip -q "$all" -d sources
+          else
+            for mod in Sheathed Looped StylishWeapons FightingStyles; do
+              mkdir -p "sources/$mod"
+              find . -type d -name "$mod [0-9]*" -not -path './sources/*' -exec cp -r {} "sources/$mod/" \;
+            done
+          fi
+          if [ -z "$(find sources -name '*.zip')" ]; then
+            echo "::error::All-Versions.zip is not in this repository. Upload it without extracting it."
+            exit 1
+          fi
           failed=""
           while IFS= read -r zip; do
             folder=$(dirname "${zip#sources/}")
@@ -41,6 +51,10 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: all-mod-jars
+          path: out
         if: always()
         with:
           name: all-mod-jars
