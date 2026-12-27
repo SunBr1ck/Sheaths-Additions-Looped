@@ -1,6 +1,9 @@
 
-name: build
-on: [push, workflow_dispatch]
+name: build all versions
+on:
+  push:
+    paths: ['All-Versions.zip', '.github/workflows/build-all.yml']
+  workflow_dispatch:
  
 jobs:
   build:
@@ -11,28 +14,28 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
-      - name: build the mods
+      - name: build every version
         run: |
-          mkdir -p jars work
+          mkdir -p sources out
+          unzip -q All-Versions.zip -d sources
           failed=""
-          for mod in Sheathed StylishWeapons Looped; do
-            zip=$(find . -name "$mod-*.zip" -not -path "./work/*" -printf '%f\t%p\n' | sort -V | tail -n 1 | cut -f 2)
-            if [ -z "$zip" ]; then
-              echo "::notice::No $mod zip in this repository, skipping it"
-              continue
-            fi
-            echo "::group::$mod from $zip"
-            mkdir -p "work/$mod"
-            unzip -q "$zip" -d "work/$mod"
-            gradlew=$(find "work/$mod" -name gradlew -type f | head -n 1)
-            if [ -n "$gradlew" ] && (cd "$(dirname "$gradlew")" && chmod +x gradlew && ./gradlew build); then
-              find "work/$mod" -path '*/build/libs/*.jar' -not -name '*-sources.jar' -exec cp {} jars/ \;
+          while IFS= read -r zip; do
+            folder=$(dirname "${zip#sources/}")
+            name=$(basename "$zip" .zip)
+            echo "::group::$name"
+            rm -rf work && mkdir work
+            unzip -q "$zip" -d work
+            mkdir -p "out/$folder"
+            cp "$(dirname "$zip")"/*.md "out/$folder/"
+            gradlew=$(find work -name gradlew -type f | head -n 1)
+            if (cd "$(dirname "$gradlew")" && chmod +x gradlew && ./gradlew build </dev/null); then
+              find work -path '*/build/libs/*.jar' -not -name '*-sources.jar' -exec cp {} "out/$folder/" \;
             else
-              failed="$failed $mod"
+              failed="$failed $name"
             fi
             echo "::endgroup::"
-          done
-          ls -l jars
+          done < <(find sources -name '*.zip' | sort -V)
+          find out -name '*.jar' | sort -V
           if [ -n "$failed" ]; then
             echo "::error::Did not build:$failed"
             exit 1
@@ -40,5 +43,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: mod-jars
-          path: jars/*.jar
+          name: all-mod-jars
+          path: out
+ 
